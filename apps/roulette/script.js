@@ -1,4 +1,5 @@
 const STORAGE_KEY = "roulette:items";
+const REMOVE_WINNER_STORAGE_KEY = "roulette:removeWinner";
 const COLORS = ["#3b5bfd", "#ff6b6b", "#ffb648", "#2ec4b6", "#a06cd5", "#ff8fab", "#4caf50", "#f4a259"];
 const MIN_ITEMS_TO_SPIN = 2;
 const SPIN_EXTRA_TURNS = 5;
@@ -11,6 +12,7 @@ const itemForm = document.getElementById("itemForm");
 const itemInput = document.getElementById("itemInput");
 const itemList = document.getElementById("itemList");
 const clearItemsBtn = document.getElementById("clearItemsBtn");
+const removeWinnerToggle = document.getElementById("removeWinnerToggle");
 
 let items = loadItems();
 let currentRotation = 0;
@@ -33,6 +35,25 @@ function saveItems() {
     // localStorageが使えない場合は保存をあきらめる
   }
 }
+
+function loadRemoveWinnerSetting() {
+  try {
+    return localStorage.getItem(REMOVE_WINNER_STORAGE_KEY) === "true";
+  } catch (error) {
+    return false;
+  }
+}
+
+function saveRemoveWinnerSetting() {
+  try {
+    localStorage.setItem(REMOVE_WINNER_STORAGE_KEY, String(removeWinnerToggle.checked));
+  } catch (error) {
+    // localStorageが使えない場合は保存をあきらめる
+  }
+}
+
+removeWinnerToggle.checked = loadRemoveWinnerSetting();
+removeWinnerToggle.addEventListener("change", saveRemoveWinnerSetting);
 
 function polarPoint(angleDeg, radius) {
   const angleRad = (angleDeg * Math.PI) / 180;
@@ -195,8 +216,13 @@ spinBtn.addEventListener("click", () => {
     "transitionend",
     () => {
       isSpinning = false;
-      spinBtn.disabled = items.length < MIN_ITEMS_TO_SPIN;
       resultText.textContent = items[winnerIndex];
+
+      if (removeWinnerToggle.checked) {
+        removeItem(winnerIndex);
+      } else {
+        spinBtn.disabled = items.length < MIN_ITEMS_TO_SPIN;
+      }
     },
     { once: true }
   );
