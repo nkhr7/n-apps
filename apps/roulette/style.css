@@ -45,14 +45,14 @@ body {
 
 .wheel-pointer {
   position: absolute;
-  top: -6px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 50%;
+  right: -6px;
+  transform: translateY(-50%);
   width: 0;
   height: 0;
-  border-left: 12px solid transparent;
-  border-right: 12px solid transparent;
-  border-top: 20px solid var(--color-accent);
+  border-top: 12px solid transparent;
+  border-bottom: 12px solid transparent;
+  border-right: 20px solid var(--color-accent);
   z-index: 2;
 }
 

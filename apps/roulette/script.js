@@ -1,8 +1,18 @@
 const STORAGE_KEY = "roulette:items";
 const REMOVE_WINNER_STORAGE_KEY = "roulette:removeWinner";
-const COLORS = ["#3b5bfd", "#ff6b6b", "#ffb648", "#2ec4b6", "#a06cd5", "#ff8fab", "#4caf50", "#f4a259"];
 const MIN_ITEMS_TO_SPIN = 2;
 const SPIN_EXTRA_TURNS = 5;
+// 当たりの位置は3時方向（右側）。文字の向きをそろえるための基準角度
+const POINTER_ANGLE = 0;
+// 項目数に関わらず隣り合う色が重複しないよう、黄金角で色相をずらして割り当てる
+const GOLDEN_ANGLE = 137.508;
+const LABEL_RADIUS = 60;
+const LABEL_MAX_LENGTH = 2 * Math.min(LABEL_RADIUS - 18, 88 - LABEL_RADIUS);
+
+function colorForIndex(index) {
+  const hue = (index * GOLDEN_ANGLE) % 360;
+  return `hsl(${hue}, 68%, 55%)`;
+}
 
 const wheelSvg = document.getElementById("wheelSvg");
 const wheelSlices = document.getElementById("wheelSlices");
@@ -63,6 +73,24 @@ function polarPoint(angleDeg, radius) {
   };
 }
 
+function truncateToFit(textEl, fullText, maxLength) {
+  textEl.textContent = fullText;
+  if (textEl.getComputedTextLength() <= maxLength) return;
+
+  let lo = 0;
+  let hi = fullText.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    textEl.textContent = fullText.slice(0, mid) + "…";
+    if (textEl.getComputedTextLength() <= maxLength) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  textEl.textContent = lo === 0 ? "…" : fullText.slice(0, lo) + "…";
+}
+
 function renderWheel() {
   wheelSlices.innerHTML = "";
 
@@ -79,7 +107,7 @@ function renderWheel() {
   const sliceAngle = 360 / items.length;
 
   items.forEach((item, index) => {
-    const startAngle = -90 + index * sliceAngle;
+    const startAngle = POINTER_ANGLE + index * sliceAngle;
     const endAngle = startAngle + sliceAngle;
     const midAngle = startAngle + sliceAngle / 2;
     const largeArc = sliceAngle > 180 ? 1 : 0;
@@ -91,25 +119,25 @@ function renderWheel() {
       circle.setAttribute("cx", "100");
       circle.setAttribute("cy", "100");
       circle.setAttribute("r", "94");
-      circle.setAttribute("fill", COLORS[index % COLORS.length]);
+      circle.setAttribute("fill", colorForIndex(index));
       wheelSlices.appendChild(circle);
     } else {
       const start = polarPoint(startAngle, 94);
       const end = polarPoint(endAngle, 94);
       const d = `M 100 100 L ${start.x} ${start.y} A 94 94 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
       path.setAttribute("d", d);
-      path.setAttribute("fill", COLORS[index % COLORS.length]);
+      path.setAttribute("fill", colorForIndex(index));
       wheelSlices.appendChild(path);
     }
 
-    const labelPos = polarPoint(midAngle, 60);
+    const labelPos = polarPoint(midAngle, LABEL_RADIUS);
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
     text.setAttribute("x", String(labelPos.x));
     text.setAttribute("y", String(labelPos.y));
     text.setAttribute("class", "wheel-slice-text");
-    text.setAttribute("transform", `rotate(${midAngle + 90}, ${labelPos.x}, ${labelPos.y})`);
-    text.textContent = item;
+    text.setAttribute("transform", `rotate(${midAngle}, ${labelPos.x}, ${labelPos.y})`);
     wheelSlices.appendChild(text);
+    truncateToFit(text, item, LABEL_MAX_LENGTH);
   });
 }
 
@@ -129,7 +157,7 @@ function renderItemList() {
 
     const swatch = document.createElement("span");
     swatch.className = "swatch";
-    swatch.style.background = COLORS[index % COLORS.length];
+    swatch.style.background = colorForIndex(index);
 
     const name = document.createElement("span");
     name.className = "item-name";
@@ -197,10 +225,10 @@ spinBtn.addEventListener("click", () => {
 
   const winnerIndex = Math.floor(Math.random() * items.length);
   const sliceAngle = 360 / items.length;
-  const winnerMidAngle = -90 + winnerIndex * sliceAngle + sliceAngle / 2;
+  const winnerMidAngle = POINTER_ANGLE + winnerIndex * sliceAngle + sliceAngle / 2;
 
   const base = Math.floor(currentRotation / 360) * 360;
-  const desiredMod = (((-90 - winnerMidAngle) % 360) + 360) % 360;
+  const desiredMod = (((POINTER_ANGLE - winnerMidAngle) % 360) + 360) % 360;
   let nextRotation = base + SPIN_EXTRA_TURNS * 360 + desiredMod;
   if (nextRotation <= currentRotation) {
     nextRotation += 360;
