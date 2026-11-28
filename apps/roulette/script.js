@@ -3,12 +3,14 @@ const REMOVE_WINNER_STORAGE_KEY = "roulette:removeWinner";
 const AUTO_STOP_STORAGE_KEY = "roulette:autoStopMs";
 const DEFAULT_AUTO_STOP_MS = 3000;
 const MIN_ITEMS_TO_SPIN = 2;
-// 自由回転中の速度（度/秒）
-const FREE_SPIN_DEG_PER_SEC = 600;
-// 自動停止までの時間のうち、減速にあてる割合と、減速中に余分に回す回転数
-// （選んだ秒数ちょうどで止まるよう、自由回転と減速の時間を内分する）
-const AUTO_STOP_DECEL_RATIO = 0.6;
-const AUTO_STOP_DECEL_TURNS = 2;
+// 自由回転はせず、選んだ秒数いっぱいを使って徐々に減速しながら止まる
+// （1秒あたりの目安回転数で、選んだ秒数に応じた回転数を決める）
+const SPIN_TURNS_PER_SEC = 1.5;
+const MIN_SPIN_TURNS = 2;
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
 // 当たりの位置は3時方向（右側）。文字の向きをそろえるための基準角度
 const POINTER_ANGLE = 0;
 // 項目数に関わらず隣り合う色が重複しないよう、黄金角で色相をずらして割り当てる
@@ -34,12 +36,13 @@ const autoStopSelect = document.getElementById("autoStopSelect");
 
 let items = loadItems();
 let currentRotation = 0;
-let spinPhase = "idle"; // idle | spinning
-let freeSpinFrameId = null;
-let freeSpinStartTime = 0;
-let freeSpinStartRotation = 0;
-let autoStopTimerId = null;
-let autoStopDecelMs = 0;
+let spinPhase = "idle"; // idle | running
+let spinFrameId = null;
+let spinStartTime = 0;
+let spinStartRotation = 0;
+let spinTargetRotation = 0;
+let spinWinnerIndex = null;
+let spinDurationMs = 0;
 let pendingRemoval = null; // { index, value }
 
 function loadItems() {
@@ -218,7 +221,7 @@ function updateSpinButton() {
     spinBtn.disabled = items.length < MIN_ITEMS_TO_SPIN;
   } else {
     spinBtn.textContent = "ルーレットを止める";
-    spinBtn.disabled = spinPhase === "stopping";
+    spinBtn.disabled = false;
   }
 }
 
@@ -278,36 +281,6 @@ function applyPendingRemoval() {
   }
 }
 
-function startFreeSpin() {
-  if (spinPhase !== "idle") return;
-
-  if (removeWinnerToggle.checked) {
-    applyPendingRemoval();
-  }
-  if (items.length < MIN_ITEMS_TO_SPIN) return;
-
-  spinPhase = "spinning";
-  resultText.textContent = "";
-  updateSpinButton();
-
-  freeSpinStartRotation = currentRotation;
-  freeSpinStartTime = performance.now();
-
-  function step(now) {
-    const elapsedSec = (now - freeSpinStartTime) / 1000;
-    currentRotation = freeSpinStartRotation + elapsedSec * FREE_SPIN_DEG_PER_SEC;
-    wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
-    freeSpinFrameId = requestAnimationFrame(step);
-  }
-  freeSpinFrameId = requestAnimationFrame(step);
-
-  // 選んだ秒数ちょうどで止まるよう、自由回転と減速の時間を内分する
-  const totalMs = Number(autoStopSelect.value);
-  autoStopDecelMs = Math.round(totalMs * AUTO_STOP_DECEL_RATIO);
-  const freeSpinMs = totalMs - autoStopDecelMs;
-  autoStopTimerId = setTimeout(autoStop, freeSpinMs);
-}
-
 function pickWinnerAndTargetRotation(extraTurns) {
   const winnerIndex = Math.floor(Math.random() * items.length);
   const sliceAngle = 360 / items.length;
@@ -332,54 +305,61 @@ function finalizeSpin(winnerIndex) {
   updateSpinButton();
 }
 
-function stopSpin() {
-  if (spinPhase !== "spinning") return;
+function startSpin() {
+  if (spinPhase !== "idle") return;
 
-  cancelAnimationFrame(freeSpinFrameId);
-  freeSpinFrameId = null;
-  clearTimeout(autoStopTimerId);
-  autoStopTimerId = null;
+  if (removeWinnerToggle.checked) {
+    applyPendingRemoval();
+  }
+  if (items.length < MIN_ITEMS_TO_SPIN) return;
 
-  const { winnerIndex, nextRotation } = pickWinnerAndTargetRotation(0);
-  currentRotation = nextRotation;
+  const totalMs = Number(autoStopSelect.value);
+  const turns = Math.max(MIN_SPIN_TURNS, Math.round((totalMs / 1000) * SPIN_TURNS_PER_SEC));
+  const { winnerIndex, nextRotation } = pickWinnerAndTargetRotation(turns);
 
-  // ボタンで止めたときはすぐに止める（アニメーションなしで即座に当たりの位置へ合わせる）
-  wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
-  finalizeSpin(winnerIndex);
-}
-
-function autoStop() {
-  if (spinPhase !== "spinning") return;
-
-  cancelAnimationFrame(freeSpinFrameId);
-  freeSpinFrameId = null;
-  autoStopTimerId = null;
-
-  const { winnerIndex, nextRotation } = pickWinnerAndTargetRotation(AUTO_STOP_DECEL_TURNS);
-  currentRotation = nextRotation;
-
-  // 時間経過で自動的に止まるときは、ルーレットらしく徐々に減速させる
-  spinPhase = "stopping";
+  spinPhase = "running";
+  resultText.textContent = "";
   updateSpinButton();
 
-  wheelSvg.style.transition = `transform ${autoStopDecelMs}ms cubic-bezier(0.17, 0.67, 0.12, 0.99)`;
-  wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
+  spinWinnerIndex = winnerIndex;
+  spinStartRotation = currentRotation;
+  spinTargetRotation = nextRotation;
+  spinDurationMs = totalMs;
+  spinStartTime = performance.now();
 
-  wheelSvg.addEventListener(
-    "transitionend",
-    () => {
-      wheelSvg.style.transition = "";
-      finalizeSpin(winnerIndex);
-    },
-    { once: true }
-  );
+  // 自由回転はせず、選んだ秒数いっぱいを使って最初から徐々に減速させる
+  function frame(now) {
+    const t = Math.min(1, (now - spinStartTime) / spinDurationMs);
+    const eased = easeOutCubic(t);
+    currentRotation = spinStartRotation + (spinTargetRotation - spinStartRotation) * eased;
+    wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
+
+    if (t < 1) {
+      spinFrameId = requestAnimationFrame(frame);
+    } else {
+      finalizeSpin(spinWinnerIndex);
+    }
+  }
+  spinFrameId = requestAnimationFrame(frame);
+}
+
+function stopSpinNow() {
+  if (spinPhase !== "running") return;
+
+  cancelAnimationFrame(spinFrameId);
+  spinFrameId = null;
+
+  // ボタンで止めたときはすぐに止める（残りのアニメーションを飛ばして当たりの位置へ合わせる）
+  currentRotation = spinTargetRotation;
+  wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
+  finalizeSpin(spinWinnerIndex);
 }
 
 spinBtn.addEventListener("click", () => {
   if (spinPhase === "idle") {
-    startFreeSpin();
-  } else if (spinPhase === "spinning") {
-    stopSpin();
+    startSpin();
+  } else if (spinPhase === "running") {
+    stopSpinNow();
   }
 });
 
