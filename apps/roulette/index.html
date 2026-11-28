@@ -66,10 +66,26 @@
 
     <div class="settings">
       <div class="setting-group">
-        <p class="setting-label">登録した項目</p>
+        <p class="setting-label">動作設定</p>
+        <div class="field-row">
+          <label for="autoStopSelect">自動的に止まるまでの時間</label>
+          <select id="autoStopSelect">
+            <option value="1000">1秒</option>
+            <option value="2000">2秒</option>
+            <option value="3000">3秒</option>
+            <option value="5000">5秒</option>
+            <option value="8000">8秒</option>
+            <option value="10000">10秒</option>
+            <option value="15000">15秒</option>
+          </select>
+        </div>
         <div class="checkbox-row">
           <label><input type="checkbox" id="removeWinnerToggle"> 止まった項目は削除する</label>
         </div>
+      </div>
+
+      <div class="setting-group">
+        <p class="setting-label">登録した項目</p>
         <form id="itemForm" class="item-form">
           <input type="text" id="itemInput" placeholder="項目を入力" autocomplete="off" maxlength="32">
           <button type="submit" class="btn btn-small">追加</button>

@@ -149,6 +149,27 @@ body {
   font-size: 0.9rem;
 }
 
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.field-row label {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.field-row select {
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: #fff;
+  font-size: 0.9rem;
+}
+
 .checkbox-row {
   width: 100%;
 }

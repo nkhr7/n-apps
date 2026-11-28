@@ -1,10 +1,10 @@
 const STORAGE_KEY = "roulette:items";
 const REMOVE_WINNER_STORAGE_KEY = "roulette:removeWinner";
+const AUTO_STOP_STORAGE_KEY = "roulette:autoStopMs";
+const DEFAULT_AUTO_STOP_MS = 3000;
 const MIN_ITEMS_TO_SPIN = 2;
 // 自由回転中の速度（度/秒）
 const FREE_SPIN_DEG_PER_SEC = 600;
-// 「止める」を押さなくても、この時間が経過したら自動的に止まる（ミリ秒）
-const AUTO_STOP_MS = 8000;
 // 当たりの位置は3時方向（右側）。文字の向きをそろえるための基準角度
 const POINTER_ANGLE = 0;
 // 項目数に関わらず隣り合う色が重複しないよう、黄金角で色相をずらして割り当てる
@@ -26,6 +26,7 @@ const itemInput = document.getElementById("itemInput");
 const itemList = document.getElementById("itemList");
 const clearItemsBtn = document.getElementById("clearItemsBtn");
 const removeWinnerToggle = document.getElementById("removeWinnerToggle");
+const autoStopSelect = document.getElementById("autoStopSelect");
 
 let items = loadItems();
 let currentRotation = 0;
@@ -72,6 +73,27 @@ function saveRemoveWinnerSetting() {
 
 removeWinnerToggle.checked = loadRemoveWinnerSetting();
 removeWinnerToggle.addEventListener("change", saveRemoveWinnerSetting);
+
+function loadAutoStopMs() {
+  try {
+    const saved = Number(localStorage.getItem(AUTO_STOP_STORAGE_KEY));
+    const hasOption = Array.from(autoStopSelect.options).some((option) => Number(option.value) === saved);
+    return hasOption ? saved : DEFAULT_AUTO_STOP_MS;
+  } catch (error) {
+    return DEFAULT_AUTO_STOP_MS;
+  }
+}
+
+function saveAutoStopMs() {
+  try {
+    localStorage.setItem(AUTO_STOP_STORAGE_KEY, autoStopSelect.value);
+  } catch (error) {
+    // localStorageが使えない場合は保存をあきらめる
+  }
+}
+
+autoStopSelect.value = String(loadAutoStopMs());
+autoStopSelect.addEventListener("change", saveAutoStopMs);
 
 function polarPoint(angleDeg, radius) {
   const angleRad = (angleDeg * Math.PI) / 180;
@@ -274,7 +296,7 @@ function startFreeSpin() {
   }
   freeSpinFrameId = requestAnimationFrame(step);
 
-  autoStopTimerId = setTimeout(stopSpin, AUTO_STOP_MS);
+  autoStopTimerId = setTimeout(stopSpin, Number(autoStopSelect.value));
 }
 
 function stopSpin() {
