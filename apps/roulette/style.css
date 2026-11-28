@@ -65,7 +65,7 @@ body {
 
 .wheel {
   display: block;
-  transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99);
+  transition: transform 1.4s cubic-bezier(0.17, 0.67, 0.12, 0.99);
 }
 
 .wheel-outline {

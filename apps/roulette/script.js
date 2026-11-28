@@ -1,7 +1,9 @@
 const STORAGE_KEY = "roulette:items";
 const REMOVE_WINNER_STORAGE_KEY = "roulette:removeWinner";
 const MIN_ITEMS_TO_SPIN = 2;
-const SPIN_EXTRA_TURNS = 5;
+// 自由回転中の速度（度/秒）と、止めるときの追加回転数
+const FREE_SPIN_DEG_PER_SEC = 600;
+const STOP_EXTRA_TURNS = 1;
 // 当たりの位置は3時方向（右側）。文字の向きをそろえるための基準角度
 const POINTER_ANGLE = 0;
 // 項目数に関わらず隣り合う色が重複しないよう、黄金角で色相をずらして割り当てる
@@ -26,7 +28,11 @@ const removeWinnerToggle = document.getElementById("removeWinnerToggle");
 
 let items = loadItems();
 let currentRotation = 0;
-let isSpinning = false;
+let spinPhase = "idle"; // idle | spinning | stopping
+let freeSpinFrameId = null;
+let freeSpinStartTime = 0;
+let freeSpinStartRotation = 0;
+let pendingRemoval = null; // { index, value }
 
 function loadItems() {
   try {
@@ -174,7 +180,17 @@ function renderItemList() {
     itemList.appendChild(row);
   });
 
-  spinBtn.disabled = items.length < MIN_ITEMS_TO_SPIN || isSpinning;
+  updateSpinButton();
+}
+
+function updateSpinButton() {
+  if (spinPhase === "idle") {
+    spinBtn.textContent = "ルーレットを回す";
+    spinBtn.disabled = items.length < MIN_ITEMS_TO_SPIN;
+  } else {
+    spinBtn.textContent = "ルーレットを止める";
+    spinBtn.disabled = spinPhase === "stopping";
+  }
 }
 
 function render() {
@@ -199,29 +215,70 @@ function removeItem(index) {
 
 itemForm.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (spinPhase !== "idle") return;
   addItem(itemInput.value);
   itemInput.value = "";
   itemInput.focus();
 });
 
 itemList.addEventListener("click", (event) => {
+  if (spinPhase !== "idle") return;
   const target = event.target;
   if (!target.matches(".remove-btn")) return;
   removeItem(Number(target.dataset.index));
 });
 
 clearItemsBtn.addEventListener("click", () => {
+  if (spinPhase !== "idle") return;
   if (items.length === 0) return;
   if (!window.confirm("登録した項目をすべて削除しますか？")) return;
 
   items = [];
+  pendingRemoval = null;
   saveItems();
   render();
   resultText.textContent = "";
 });
 
-spinBtn.addEventListener("click", () => {
-  if (isSpinning || items.length < MIN_ITEMS_TO_SPIN) return;
+function applyPendingRemoval() {
+  if (!pendingRemoval) return;
+  const { index, value } = pendingRemoval;
+  pendingRemoval = null;
+  if (items[index] === value) {
+    removeItem(index);
+  }
+}
+
+function startFreeSpin() {
+  if (spinPhase !== "idle") return;
+
+  if (removeWinnerToggle.checked) {
+    applyPendingRemoval();
+  }
+  if (items.length < MIN_ITEMS_TO_SPIN) return;
+
+  spinPhase = "spinning";
+  resultText.textContent = "";
+  updateSpinButton();
+
+  wheelSvg.style.transition = "none";
+  freeSpinStartRotation = currentRotation;
+  freeSpinStartTime = performance.now();
+
+  function step(now) {
+    const elapsedSec = (now - freeSpinStartTime) / 1000;
+    currentRotation = freeSpinStartRotation + elapsedSec * FREE_SPIN_DEG_PER_SEC;
+    wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
+    freeSpinFrameId = requestAnimationFrame(step);
+  }
+  freeSpinFrameId = requestAnimationFrame(step);
+}
+
+function stopSpin() {
+  if (spinPhase !== "spinning") return;
+
+  cancelAnimationFrame(freeSpinFrameId);
+  freeSpinFrameId = null;
 
   const winnerIndex = Math.floor(Math.random() * items.length);
   const sliceAngle = 360 / items.length;
@@ -229,31 +286,39 @@ spinBtn.addEventListener("click", () => {
 
   const base = Math.floor(currentRotation / 360) * 360;
   const desiredMod = (((POINTER_ANGLE - winnerMidAngle) % 360) + 360) % 360;
-  let nextRotation = base + SPIN_EXTRA_TURNS * 360 + desiredMod;
+  let nextRotation = base + STOP_EXTRA_TURNS * 360 + desiredMod;
   if (nextRotation <= currentRotation) {
     nextRotation += 360;
   }
   currentRotation = nextRotation;
 
-  isSpinning = true;
-  spinBtn.disabled = true;
-  resultText.textContent = "";
+  spinPhase = "stopping";
+  updateSpinButton();
+
+  wheelSvg.style.transition = "";
   wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
 
   wheelSvg.addEventListener(
     "transitionend",
     () => {
-      isSpinning = false;
+      spinPhase = "idle";
       resultText.textContent = items[winnerIndex];
 
       if (removeWinnerToggle.checked) {
-        removeItem(winnerIndex);
-      } else {
-        spinBtn.disabled = items.length < MIN_ITEMS_TO_SPIN;
+        pendingRemoval = { index: winnerIndex, value: items[winnerIndex] };
       }
+      updateSpinButton();
     },
     { once: true }
   );
+}
+
+spinBtn.addEventListener("click", () => {
+  if (spinPhase === "idle") {
+    startFreeSpin();
+  } else if (spinPhase === "spinning") {
+    stopSpin();
+  }
 });
 
 render();
