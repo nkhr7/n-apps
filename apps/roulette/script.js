@@ -5,8 +5,9 @@ const DEFAULT_AUTO_STOP_MS = 3000;
 const MIN_ITEMS_TO_SPIN = 2;
 // 自由回転中の速度（度/秒）
 const FREE_SPIN_DEG_PER_SEC = 600;
-// 自動停止時に徐々に減速させる時間（ミリ秒）と、減速中に余分に回す回転数
-const AUTO_STOP_DECEL_MS = 2500;
+// 自動停止までの時間のうち、減速にあてる割合と、減速中に余分に回す回転数
+// （選んだ秒数ちょうどで止まるよう、自由回転と減速の時間を内分する）
+const AUTO_STOP_DECEL_RATIO = 0.6;
 const AUTO_STOP_DECEL_TURNS = 2;
 // 当たりの位置は3時方向（右側）。文字の向きをそろえるための基準角度
 const POINTER_ANGLE = 0;
@@ -38,6 +39,7 @@ let freeSpinFrameId = null;
 let freeSpinStartTime = 0;
 let freeSpinStartRotation = 0;
 let autoStopTimerId = null;
+let autoStopDecelMs = 0;
 let pendingRemoval = null; // { index, value }
 
 function loadItems() {
@@ -299,7 +301,11 @@ function startFreeSpin() {
   }
   freeSpinFrameId = requestAnimationFrame(step);
 
-  autoStopTimerId = setTimeout(autoStop, Number(autoStopSelect.value));
+  // 選んだ秒数ちょうどで止まるよう、自由回転と減速の時間を内分する
+  const totalMs = Number(autoStopSelect.value);
+  autoStopDecelMs = Math.round(totalMs * AUTO_STOP_DECEL_RATIO);
+  const freeSpinMs = totalMs - autoStopDecelMs;
+  autoStopTimerId = setTimeout(autoStop, freeSpinMs);
 }
 
 function pickWinnerAndTargetRotation(extraTurns) {
@@ -356,7 +362,7 @@ function autoStop() {
   spinPhase = "stopping";
   updateSpinButton();
 
-  wheelSvg.style.transition = `transform ${AUTO_STOP_DECEL_MS}ms cubic-bezier(0.17, 0.67, 0.12, 0.99)`;
+  wheelSvg.style.transition = `transform ${autoStopDecelMs}ms cubic-bezier(0.17, 0.67, 0.12, 0.99)`;
   wheelSvg.style.transform = `rotate(${currentRotation}deg)`;
 
   wheelSvg.addEventListener(
